@@ -61,5 +61,22 @@ void main() {
       s = rules.applyMove(s, wrong);
       expect(rules.isLegal(s, 0), isFalse);
     });
+
+    test('applyTimeout ends the game without changing the score', () {
+      final fresh = gen.generate(PianoTapLevelParams.fromPhase(1));
+      final timed = rules.applyTimeout(fresh);
+      expect(timed.isOver, isTrue);
+      expect(timed.isWon, isFalse);
+      expect(timed.score, fresh.score);
+      expect(timed.lastTapWasCorrect, isFalse);
+    });
+
+    test('applyTimeout on a finished state is a no-op', () {
+      var s = gen.generate(PianoTapLevelParams.fromPhase(1));
+      final wrong = (s.currentBlackLane + 1) % s.numLanes;
+      s = rules.applyMove(s, wrong);
+      final after = rules.applyTimeout(s);
+      expect(identical(s, after), isTrue);
+    });
   });
 }

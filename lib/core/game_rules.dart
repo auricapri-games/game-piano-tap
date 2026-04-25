@@ -3,8 +3,9 @@ import 'package:auricapri_engine/auricapri_engine.dart';
 import '../config/level_params.dart';
 import 'game_state.dart';
 
-/// Rules: tapping the correct lane advances the cursor; wrong lane ends
-/// the game; clearing all rows wins the level.
+/// Rules: tapping the correct lane advances the cursor; wrong lane (or
+/// letting the active tile fall past the hit line) ends the game;
+/// clearing all rows wins the level.
 class PianoTapRules
     extends GameRules<PianoTapLevelParams, PianoTapState, int> {
   const PianoTapRules();
@@ -46,5 +47,19 @@ class PianoTapRules
       return false;
     }
     return laneIndex >= 0 && laneIndex < state.numLanes;
+  }
+
+  /// The active tile fell past the hit line without being tapped — the
+  /// player has missed. Pure end-of-game transition; never mutates input.
+  PianoTapState applyTimeout(PianoTapState state) {
+    if (state.isOver) {
+      return state;
+    }
+    return state.copyWith(
+      isOver: true,
+      isWon: false,
+      lastTappedLane: -1,
+      lastTapWasCorrect: false,
+    );
   }
 }

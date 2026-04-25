@@ -1,5 +1,5 @@
 import 'package:auricapri_engine/auricapri_engine.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 
 /// Immutable Piano Tap state.
 ///

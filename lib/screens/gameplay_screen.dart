@@ -21,22 +21,42 @@ class GameplayScreen extends StatefulWidget {
   State<GameplayScreen> createState() => _GameplayScreenState();
 }
 
-class _GameplayScreenState extends State<GameplayScreen> {
+class _GameplayScreenState extends State<GameplayScreen>
+    with SingleTickerProviderStateMixin {
   static const _rules = PianoTapRules();
   static const _generator = PianoTapLevelGenerator();
 
   late ValueNotifier<PianoTapState> _state;
   late PianoTapLevelParams _params;
+  late AnimationController _fall;
+  bool _hasInteracted = false;
 
   @override
   void initState() {
     super.initState();
     _params = PianoTapLevelParams.fromPhase(widget.initialPhase);
     _state = ValueNotifier<PianoTapState>(_generator.generate(_params));
+    _fall = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: _params.tileTravelMs),
+    )..addStatusListener(_onFallStatus);
+    _fall.forward();
+  }
+
+  void _onFallStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    final current = _state.value;
+    if (current.isOver) return;
+    final timed = _rules.applyTimeout(current);
+    _state.value = timed;
+    _persistAndExit(timed);
   }
 
   @override
   void dispose() {
+    _fall
+      ..removeStatusListener(_onFallStatus)
+      ..dispose();
     _state.dispose();
     super.dispose();
   }
@@ -44,11 +64,20 @@ class _GameplayScreenState extends State<GameplayScreen> {
   void _onLaneTap(int laneIndex) {
     final current = _state.value;
     if (current.isOver) return;
+    if (!_hasInteracted) {
+      _hasInteracted = true;
+    }
     final next = _rules.applyMove(current, laneIndex);
     _state.value = next;
     if (next.isOver) {
+      _fall.stop();
       _persistAndExit(next);
+      return;
     }
+    _fall
+      ..stop()
+      ..reset()
+      ..forward();
   }
 
   Future<void> _persistAndExit(PianoTapState finished) async {
@@ -64,8 +93,9 @@ class _GameplayScreenState extends State<GameplayScreen> {
       }
     }
     if (!mounted) return;
+    final navigator = Navigator.of(context);
     if (finished.isWon) {
-      await Navigator.of(context).pushReplacement(
+      await navigator.pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => LevelCompleteScreen(
             phase: _params.phase,
@@ -74,7 +104,7 @@ class _GameplayScreenState extends State<GameplayScreen> {
         ),
       );
     } else {
-      await Navigator.of(context).pushReplacement(
+      await navigator.pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => GameOverScreen(
             phase: _params.phase,
@@ -95,7 +125,14 @@ class _GameplayScreenState extends State<GameplayScreen> {
             return Column(
               children: [
                 _Header(state: state, phase: _params.phase),
-                Expanded(child: _Playfield(state: state, onTap: _onLaneTap)),
+                Expanded(
+                  child: _Playfield(
+                    state: state,
+                    fall: _fall,
+                    showHint: !_hasInteracted,
+                    onTap: _onLaneTap,
+                  ),
+                ),
               ],
             );
           },
@@ -114,7 +151,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -135,9 +172,16 @@ class _Header extends StatelessWidget {
 }
 
 class _Playfield extends StatelessWidget {
-  const _Playfield({required this.state, required this.onTap});
+  const _Playfield({
+    required this.state,
+    required this.fall,
+    required this.showHint,
+    required this.onTap,
+  });
 
   final PianoTapState state;
+  final Animation<double> fall;
+  final bool showHint;
   final void Function(int) onTap;
 
   @override
@@ -147,7 +191,7 @@ class _Playfield extends StatelessWidget {
         : (state.currentIndex / state.totalRows).clamp(0.0, 1.0);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       child: Column(
         children: [
           ClipRRect(
@@ -161,7 +205,7 @@ class _Playfield extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Expanded(
             child: Container(
               decoration: BoxDecoration(
@@ -174,30 +218,75 @@ class _Playfield extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: Row(
-                  children: List.generate(state.numLanes, (lane) {
-                    final upcoming = <int>[];
-                    for (var d = 0; d < 4; d++) {
-                      final idx = state.currentIndex + d;
-                      if (idx < state.rows.length && state.rows[idx] == lane) {
-                        upcoming.add(d);
-                      }
-                    }
-                    return PianoLane(
-                      key: ValueKey<String>('lane_$lane'),
-                      laneIndex: lane,
-                      upcomingBlackRows: upcoming,
-                      isCurrentBlack: state.currentBlackLane == lane,
-                      justHit: state.lastTapWasCorrect &&
-                          state.lastTappedLane == lane,
-                      onTap: () => onTap(lane),
-                    );
-                  }),
+                child: Stack(
+                  children: [
+                    AnimatedBuilder(
+                      animation: fall,
+                      builder: (context, _) => Row(
+                        children: List.generate(state.numLanes, (lane) {
+                          final upcoming = <int>[];
+                          for (var d = 0; d <= 4; d++) {
+                            final idx = state.currentIndex + d;
+                            if (idx < state.rows.length &&
+                                state.rows[idx] == lane) {
+                              upcoming.add(d);
+                            }
+                          }
+                          return PianoLane(
+                            key: ValueKey<String>('lane_$lane'),
+                            laneIndex: lane,
+                            upcomingBlackRows: upcoming,
+                            fallProgress: fall.value,
+                            isCurrentBlack:
+                                state.currentBlackLane == lane,
+                            justHit: state.lastTapWasCorrect &&
+                                state.lastTappedLane == lane,
+                            onTap: () => onTap(lane),
+                          );
+                        }),
+                      ),
+                    ),
+                    if (showHint)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Center(
+                            child: AnimatedOpacity(
+                              opacity: showHint ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 250),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.background
+                                      .withValues(alpha: 0.7),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: AppColors.secondary
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Toque na nota escura',
+                                  style: TextStyle(
+                                    color: AppColors.text,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           Text(
             '${state.rowsRemaining} restantes',
             style: TextStyle(

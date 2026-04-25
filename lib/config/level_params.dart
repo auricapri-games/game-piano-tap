@@ -12,10 +12,10 @@ class PianoTapLevelParams extends LevelParams {
   });
 
   /// Build params from a 1-indexed phase. Phase 1 = first level the
-  /// player sees. Difficulty = more rows + slightly faster animation.
+  /// player sees. Difficulty = more rows + faster falling tiles.
   factory PianoTapLevelParams.fromPhase(int phase) {
     final p = phase < 1 ? 1 : phase;
-    final lanes = 4;
+    const lanes = 4;
     final rows = 18 + (p - 1) * 4;
     final travelMs = (900 - (p - 1) * 35).clamp(280, 900);
     return PianoTapLevelParams(
@@ -33,7 +33,8 @@ class PianoTapLevelParams extends LevelParams {
   /// Total rows the player must clear to complete the phase.
   final int numRows;
 
-  /// Visual travel-time per tile in milliseconds (cosmetic, not logic).
+  /// Deadline (ms) for the player to tap the active tile before it falls
+  /// past the hit line. Also the visual fall duration.
   final int tileTravelMs;
 
   @override
