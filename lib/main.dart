@@ -1,12 +1,8 @@
-import 'package:auricapri_games_common/auricapri_games_common.dart';
 import 'package:flutter/material.dart';
 
-import 'ds/app_theme.dart';
-import 'screens/splash_screen.dart';
+import 'ds/app_colors.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await ConsentService.load();
+void main() {
   runApp(const GamePianoTapApp());
 }
 
@@ -17,9 +13,20 @@ class GamePianoTapApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Piano Tap',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(),
-      home: const SplashScreen(),
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
+        scaffoldBackgroundColor: AppColors.background,
+        useMaterial3: true,
+      ),
+      home: const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Text(
+            'Piano Tap — building...',
+            style: TextStyle(color: AppColors.text, fontSize: 22),
+          ),
+        ),
+      ),
     );
   }
 }
